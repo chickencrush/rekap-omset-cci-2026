@@ -155,6 +155,14 @@ html.lenis,html.lenis body{height:auto}
 @media(max-width:520px){.wks{grid-template-columns:1fr}}
 .vs{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin-top:8px;font-size:13.5px;font-weight:700}
 .vs .mut{font-weight:400;font-size:12.5px}
+.cmpb{display:grid;gap:5px;margin-top:12px;font-size:13px}
+.cmpb .r{display:flex;justify-content:space-between;gap:10px}
+.cmpb .r>span:first-child{color:var(--mu)}
+.cmpb .f{padding-top:7px;margin-top:3px;border-top:1px solid var(--tr)}
+.chartw{width:100%;display:block;margin-bottom:4px}
+.tkx{margin-top:12px;padding:12px 14px;border-radius:16px;background:var(--tr)}
+.tkx .tcl{margin:6px 0 10px;gap:10px}
+.tkx .rk{width:22px;height:22px;font-size:11px}
 </style>
 </head>
 <body>
@@ -215,6 +223,16 @@ html.lenis,html.lenis body{height:auto}
     <div id="menu"></div>
   </section>
 </div>
+<section class="card mb">
+  <div class="sec-h"><h2>Kontribusi Event terhadap Omset Pusat</h2></div>
+  <div id="ev"></div>
+</section>
+
+<section class="card mb">
+  <div class="sec-h"><h2 id="nmT">Kontribusi New Menu terhadap Omset Pusat</h2><select id="selNm" hidden aria-label="Menu baru"></select></div>
+  <div id="nm"></div>
+</section>
+
 <section class="card">
   <div class="sec-h"><h2>ANALISA</h2></div>
   <ul class="ins" id="ins"></ul>
@@ -243,7 +261,7 @@ const MON = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Ag
 const sign = x => (x > 0 ? '+' : '') + pf(x);
 
 let D = null, raw = '';
-const S = { kat: 'ALL', rank: 'ALL', menu: 'qty', oc: 'ALL', os: 'omset', mw: '', mk: 'Makanan', open: new Set(), wk: 'ALL', tk: 'ALL' };
+const S = { kat: 'ALL', rank: 'ALL', menu: 'qty', oc: 'ALL', os: 'omset', mw: '', mk: 'Makanan', open: new Set(), wk: 'ALL', tk: 'ALL', tkOpen: new Set(), nm: '' };
 
 /* ---------- data ---------- */
 function prep(r) {
@@ -353,10 +371,10 @@ function render() {
   $('#periode').textContent = `${MON[d.M - 1]} ${d.Y}` + (d.N ? ` · data sampai tanggal ${d.N}` : ' · belum ada data');
   if (!d.rows.length) {
     $('#banner').innerHTML = '<div class="banner"><b>Belum ada data omset</b> untuk bulan laporan ini. Isi sheet INPUT OMSET.</div>';
-    ['#kpi', '#wk', '#tk', '#kat', '#rank', '#oc', '#menu', '#ins'].forEach(s => { $(s).innerHTML = ''; });
+    ['#kpi', '#wk', '#tk', '#kat', '#rank', '#oc', '#ev', '#nm', '#menu', '#ins'].forEach(s => { $(s).innerHTML = ''; });
     return;
   }
-  $('#banner').innerHTML = ''; kpi(); wk(); kat(); tk(); rank(); oc(); menu(); $('#ins').innerHTML = analisa().map(a => `<li class="${a.k}">${a.t}</li>`).join('');
+  $('#banner').innerHTML = ''; kpi(); wk(); kat(); tk(); rank(); oc(); ev(); nm(); menu(); $('#ins').innerHTML = analisa().map(a => `<li class="${a.k}">${a.t}</li>`).join('');
   reveal();
 }
 
@@ -373,10 +391,15 @@ function periode(rs) {
   const d = rs.map(x => x.day), a = Math.min(...d), b = Math.max(...d);
   return `Periode ${a === b ? a : a + '–' + b} ${MON[D.M - 1]} ${D.Y}`;
 }
-function vsLast(j) {
-  const c = compare(j);
-  if (c.mode === 'none' || !c.pt) return '<div class="vs"><span class="mut">Bulan lalu: belum ada pembanding</span></div>';
-  return `<div class="vs">${arrow(share(c.ct - c.pt, c.pt))}<span class="mut">vs bulan lalu · tgl 1–${D.C}${c.mode === 'est' ? ' (estimasi)' : ''}</span></div>`;
+function cmpBlock(j) {
+  const c = compare(j), mc = MON[D.M - 1], mp = MON[(D.M + 10) % 12];
+  if (c.mode === 'none' || !c.pt) return `<div class="cmpb"><div class="r"><span>${mp}</span><span>belum ada pembanding</span></div></div>`;
+  const diff = c.ct - c.pt;
+  return `<div class="cmpb"><div class="r"><span>${mc} (tgl 1–${D.C})</span><b>${rp(c.ct)}</b></div>
+    <div class="r"><span>${mp} (tgl 1–${D.C})${c.mode === 'est' ? ' · estimasi' : ''}</span><b>${rp(c.pt)}</b></div>
+    <div class="r"><span>Selisih</span><b class="${diff >= 0 ? 'up' : 'dn'}">${diff >= 0 ? '+' : '-'}${rp(Math.abs(diff))}</b></div>
+    <div class="r"><span>Growth</span>${arrow(share(diff, c.pt))}</div>
+    <div class="r f"><span>Total ${mp}</span><b>${c.full ? rp(c.full) : '–'}</b></div></div>`;
 }
 function kpi() {
   const P = grp(D.rows, 'PUSAT'), Mi = grp(D.rows, 'MITRA');
@@ -384,9 +407,9 @@ function kpi() {
   const avg = D.N ? D.total / D.N : 0;
   const nP = grp(D.os, 'PUSAT').length, nM = grp(D.os, 'MITRA').length;
   const c = [
-    ['Total omset', periode(D.rows), rp(D.total), `Rata-rata ${rp(avg)} per hari`, spark(series('ALL'), 'var(--ac)'), vsLast('ALL')],
-    ['Omset pusat', periode(P), rp(p), `${pf(share(p, D.total))} dari total · ${nP} outlet`, spark(series('PUSAT'), 'var(--ac)'), vsLast('PUSAT')],
-    ['Omset mitra', periode(Mi), rp(m), `${pf(share(m, D.total))} dari total · ${nM} outlet`, spark(series('MITRA'), 'var(--ac2)'), vsLast('MITRA')]
+    ['Total omset', periode(D.rows), rp(D.total), `Rata-rata ${rp(avg)} per hari`, spark(series('ALL'), 'var(--ac)'), cmpBlock('ALL')],
+    ['Omset pusat', periode(P), rp(p), `${pf(share(p, D.total))} dari total · ${nP} outlet`, spark(series('PUSAT'), 'var(--ac)'), cmpBlock('PUSAT')],
+    ['Omset mitra', periode(Mi), rp(m), `${pf(share(m, D.total))} dari total · ${nM} outlet`, spark(series('MITRA'), 'var(--ac2)'), cmpBlock('MITRA')]
   ];
   $('#kpi').innerHTML = c.map(x => `<div class="card kpi"><div class="l">${x[0]}</div><div class="per">${CAL}${x[1]}</div><div class="v">${x[2]}</div><div class="n">${x[3]}</div>${x[5]}${x[4]}</div>`).join('');
 }
@@ -417,19 +440,44 @@ function wk() {
     <div class="wrow"><span class="mut">Growth</span><span class="wgr">${gtag(g)}</span></div>
     <div class="bar" title="Week ${x.i + 1}: ${rp(x.t)}"><i style="width:${x.t / mx * 100}%"></i></div></div>`;
   };
-  $('#wk').innerHTML = `<div class="wks">${W.map(card).join('')}</div><div class="sub" style="margin-top:10px">Growth dan selisih dibanding minggu sebelumnya. Rata-rata per hari membantu membandingkan minggu yang belum penuh.</div>`;
+  const H = 210, Wd = 640, pb = 28, ph = 26, bw = Wd / W.length, mxv = Math.max(...W.map(x => x.t), 1);
+  const bars = W.map(x => {
+    const h = x.t / mxv * (H - pb - ph), X = x.i * bw + bw * .18, w = bw * .64;
+    return `<g opacity="${x.part ? .55 : 1}"><rect class="wb" data-w="${x.i}" x="${X}" y="${H - pb - h}" width="${w}" height="${h}" rx="6" fill="url(#wg)" style="cursor:pointer"/><text x="${X + w / 2}" y="${H - pb - h - 7}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--tx)">${x.ds ? 'Rp ' + jt(x.t) : ''}</text><text x="${X + w / 2}" y="${H - 8}" text-anchor="middle" font-size="12" fill="var(--mu)">Week ${x.i + 1}</text></g>`;
+  }).join('');
+  const chart = `<svg class="chartw" viewBox="0 0 ${Wd} ${H}" role="img" aria-label="Total omset per minggu"><defs><linearGradient id="wg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--ac2)"/><stop offset="1" stop-color="var(--ac)"/></linearGradient></defs><line class="ax" x1="0" x2="${Wd}" y1="${H - pb}" y2="${H - pb}"/>${bars}</svg>`;
+  $('#wk').innerHTML = chart + `<div class="wks" style="margin-top:14px">${W.map(card).join('')}</div><div class="sub" style="margin-top:10px">Growth dan selisih dibanding minggu sebelumnya. Rata-rata per hari membantu membandingkan minggu yang belum penuh.</div>`;
+  $('#wk').querySelectorAll('.wb').forEach(b => {
+    const x = W[+b.dataset.w];
+    b.onpointermove = e => tip(e, `<b>Week ${x.i + 1}</b> · tgl ${x.a}–${x.b}<br>${rp(x.t)}`);
+    b.onpointerleave = () => tip(null);
+  });
   pop('#wk');
 }
 
 function tk() {
-  const G = grp(D.rows, S.tk);
-  const vals = [0, 1].map(w => { const v = chan(G.filter(x => inW(x, w))); return CATS.map(c => sum(c.ch.map(i => v[i]))); });
-  const col = w => {
-    const list = CATS.map((c, n) => ({ n: c.n, t: vals[w][n], g: gro(vals[1][n], vals[0][n]) })).sort((a, b) => b.t - a.t);
-    const tot = sum(list.map(x => x.t)), mx = list[0].t || 1;
-    return `<div><div class="dth"><b>Week ${w + 1}</b><span class="mut">tanggal ${WK[w][0]}–${WK[w][1]}</span></div><div class="mut" style="margin-bottom:10px">Total ${rp(tot)}</div>${tot ? `<ul class="tcl">${list.map((x, i) => `<li><span class="rk r${i < 3 ? i + 1 : 0}">${i + 1}</span><div class="grow"><div class="dth"><span>${x.n}${x.n === 'Offline' ? ' <span class="tag">Dine In + Take Away</span>' : ''}</span><b>${rp(x.t)}</b></div><div class="bar" title="${esc(x.n)}: ${rp(x.t)}"><i style="width:${x.t / mx * 100}%"></i></div><div class="sub">${pf(share(x.t, tot), 2)} dari total week · Growth ${gtag(x.g)}</div></div></li>`).join('')}</ul>` : '<div class="empty">Belum ada data.</div>'}</div>`;
+  const G = grp(D.rows, S.tk), RW = [0, 1].map(w => G.filter(x => inW(x, w)));
+  const valOf = (rs, c) => sum(rs.map(x => sum(c.ch.map(i => x.v[i]))));
+  const vals = RW.map(rs => CATS.map(c => valOf(rs, c)));
+  const det = (w, n) => {
+    const c = CATS[n], rs = RW[w];
+    const ol = D.os.filter(o => S.tk === 'ALL' || o.j === S.tk).map(o => ({ o, t: valOf(rs.filter(x => x.o === o.n), c) })).filter(x => x.t > 0).sort((a, b) => b.t - a.t);
+    const tot = sum(ol.map(x => x.t));
+    const li = (a, no) => a.map((x, i) => `<li><span class="rk r0">${no(i)}</span><div class="grow"><div class="dth"><span>${esc(x.o.n)} <span class="tag">${x.o.j === 'PUSAT' ? 'Pusat' : 'Mitra'}</span></span><b>${rp(x.t)}</b></div><div class="sub">${pf(share(x.t, tot), 1)} dari ${c.n} week ini</div></div></li>`).join('');
+    const bot = ol.length > 5 ? ol.slice(-Math.min(5, ol.length - 5)).reverse() : [];
+    if (!ol.length) return '<div class="empty">Belum ada penjualan pada kategori ini.</div>';
+    const ch = chan(rs);
+    return `${c.n === 'Offline' ? `<div class="sub">Dine In ${rp(ch[0])} · Take Away ${rp(ch[1])}</div>` : ''}<div class="mut" style="margin-top:6px">5 outlet tertinggi</div><ul class="tcl">${li(ol.slice(0, 5), i => i + 1)}</ul>${bot.length ? `<div class="mut">5 outlet terendah</div><ul class="tcl">${li(bot, i => ol.length - i)}</ul>` : ''}<div class="sub">${ol.length} outlet punya penjualan ${c.n}. Outlet tanpa penjualan tidak diikutkan.</div>`;
   };
-  $('#tk').innerHTML = `<div class="sub" style="margin-bottom:12px">Growth = Week 2 dibanding Week 1 pada kategori yang sama</div><div class="two">${col(0)}${col(1)}</div>`;
+  const col = w => {
+    const list = CATS.map((c, n) => ({ c, n, t: vals[w][n], g: gro(vals[1][n], vals[0][n]) })).sort((a, b) => b.t - a.t);
+    const tot = sum(list.map(x => x.t)), mx = list[0].t || 1;
+    return `<div><div class="dth"><b>Week ${w + 1}</b><span class="mut">tanggal ${WK[w][0]}–${WK[w][1]}</span></div><div class="mut" style="margin-bottom:10px">Total ${rp(tot)}</div>${tot ? `<ul class="tcl">${list.map((x, i) => {
+      const k = w + '-' + x.n, open = S.tkOpen.has(k);
+      return `<li><span class="rk r${i < 3 ? i + 1 : 0}">${i + 1}</span><div class="grow"><div class="dth"><span><button class="xp" type="button" data-k="${k}" aria-expanded="${open}" aria-label="Detail ${x.c.n}"><svg class="ico chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>${x.c.n}${x.c.n === 'Offline' ? ' <span class="tag">Dine In + Take Away</span>' : ''}</span><b>${rp(x.t)}</b></div><div class="bar" title="${x.c.n}: ${rp(x.t)}"><i style="width:${x.t / mx * 100}%"></i></div><div class="sub">${pf(share(x.t, tot), 2)} dari total week · Growth ${gtag(x.g)}</div><div class="tkx"${open ? '' : ' hidden'}>${det(w, x.n)}</div></div></li>`;
+    }).join('')}</ul>` : '<div class="empty">Belum ada data.</div>'}</div>`;
+  };
+  $('#tk').innerHTML = `<div class="sub" style="margin-bottom:12px">Growth = Week 2 dibanding Week 1. Klik panah pada kategori untuk melihat 5 outlet tertinggi dan terendah.</div><div class="two">${col(0)}${col(1)}</div>`;
   pop('#tk');
 }
 
@@ -467,11 +515,42 @@ function rank() {
 function compare(j) {
   const cur = grp(D.rows, j).filter(x => x.day <= D.C), cv = chan(cur), ct = sum(cv);
   const pr = grp(D.arsip, j).filter(x => x.day <= D.C);
-  if (pr.length) { const pv = chan(pr); return { mode: 'arsip', ct, pt: sum(pv), cv, pv }; }
+  if (pr.length) { const pv = chan(pr); return { mode: 'arsip', ct, pt: sum(pv), cv, pv, full: sum(grp(D.arsip, j).map(x => x.t)) }; }
   let base = 0;
   if (j === 'ALL') base = D.prevTotal;
   else if (j === 'PUSAT') base = sum(grp(D.os, 'PUSAT').map(o => o.prev));
-  return base > 0 ? { mode: 'est', ct, pt: base / D.pdim * D.C, cv, base } : { mode: 'none', ct, cv };
+  return base > 0 ? { mode: 'est', ct, pt: base / D.pdim * D.C, cv, base, full: base } : { mode: 'none', ct, cv };
+}
+
+const ALIAS = { ccs: 'cc signature', sch: 'sleman city hall', tamsis: 'taman siswa' };
+const pusatOf = n => { const k = String(n).trim().toLowerCase(), t = ALIAS[k] || k; return D.os.find(o => o.j === 'PUSAT' && o.n.toLowerCase() === t); };
+const tgl = iso => `${+iso.slice(8)} ${MON[+iso.slice(5, 7) - 1].slice(0, 3)} ${iso.slice(0, 4)}`;
+function kcards(items, pt) {
+  const te = sum(items.map(x => x.t)), mx = Math.max(...items.map(x => share(x.t, x.o.t)), 1e-9);
+  const card = x => `<div class="wc"><div class="dth"><b>${esc(x.o.n)}</b><span class="tag">Pusat</span></div><div class="wtot">${rp(x.t)}</div><div class="wrow"><span class="mut">Kontribusi</span><b>${x.o.t ? pf(share(x.t, x.o.t), 2) : '–'}</b></div><div class="sub">dari omset outlet ${rp(x.o.t)}</div><div class="bar"><i style="width:${share(x.t, x.o.t) / mx * 100}%"></i></div></div>`;
+  return `<div class="wks">${items.map(card).join('')}<div class="wc now"><div class="dth"><b>Total Pusat</b></div><div class="wtot">${rp(te)}</div><div class="wrow"><span class="mut">Kontribusi</span><b>${pt ? pf(share(te, pt), 2) : '–'}</b></div><div class="sub">dari omset Pusat ${rp(pt)}</div></div></div>`;
+}
+function ev() {
+  const ym = D.bulan.slice(0, 7), E = (D.events || []).filter(e => e[1].slice(0, 7) === ym);
+  if (!E.length) { $('#ev').innerHTML = '<div class="empty">Belum ada data event bulan ini. Isi tab EVENT pada spreadsheet.</div>'; return; }
+  const P = D.os.filter(o => o.j === 'PUSAT'), pt = sum(P.map(o => o.t));
+  const items = P.map(o => ({ o, t: sum(E.filter(e => pusatOf(e[3]) === o).map(e => e[6])) })).sort((a, b) => b.t - a.t);
+  const last = Math.max(...E.map(e => +e[1].slice(8)));
+  $('#ev').innerHTML = kcards(items, pt) + `<div class="sub" style="margin-top:10px">${last > D.N ? `Data omset outlet baru sampai tanggal ${D.N}, sedangkan event tercatat sampai tanggal ${last}. ` : ''}Kontribusi = omset event ÷ omset outlet bulan ${MON[D.M - 1]}.</div>
+  <div class="rk-h">Rincian event</div><div class="scroll"><table><thead><tr><th>No</th><th class="t">Event</th><th class="t">Tanggal</th><th class="t">Outlet</th><th class="t">Lokasi</th><th class="t">Keterangan</th><th>Omset</th></tr></thead><tbody>${E.map(e => `<tr><td>${esc(e[0])}</td><td class="t">${esc(e[2])}</td><td class="t">${tgl(e[1])}</td><td class="t">${esc((pusatOf(e[3]) || { n: e[3] }).n)}</td><td class="t">${esc(e[4])}</td><td class="t">${esc(e[5])}</td><td>${rp(e[6])}</td></tr>`).join('')}<tr><td></td><td class="t"><b>Total</b></td><td></td><td></td><td></td><td></td><td><b>${rp(sum(E.map(e => e[6])))}</b></td></tr></tbody></table></div>`;
+  pop('#ev');
+}
+function nm() {
+  const ym = D.bulan.slice(0, 7), R = (D.newMenu || []).filter(r => r[0] === ym), ms = [...new Set(R.map(r => r[1]))], sel = $('#selNm');
+  sel.hidden = ms.length < 2;
+  if (!ms.length) { $('#nmT').textContent = 'Kontribusi New Menu terhadap Omset Pusat'; $('#nm').innerHTML = '<div class="empty">Belum ada data new menu bulan ini. Isi tab NEW MENU pada spreadsheet.</div>'; return; }
+  if (!ms.includes(S.nm)) S.nm = ms[0];
+  sel.innerHTML = ms.map(m => `<option${m === S.nm ? ' selected' : ''}>${esc(m)}</option>`).join('');
+  $('#nmT').textContent = `Kontribusi New Menu ${S.nm} terhadap Omset Pusat`;
+  const P = D.os.filter(o => o.j === 'PUSAT'), pt = sum(P.map(o => o.t));
+  const items = P.map(o => ({ o, t: sum(R.filter(r => r[1] === S.nm && pusatOf(r[2]) === o).map(r => r[3])) })).sort((a, b) => b.t - a.t);
+  $('#nm').innerHTML = kcards(items, pt) + `<div class="sub" style="margin-top:10px">Kontribusi = omset ${esc(S.nm)} ÷ omset outlet bulan ${MON[D.M - 1]}.</div>`;
+  pop('#nm');
 }
 
 function oc() {
@@ -601,6 +680,16 @@ $('#rank').addEventListener('click', e => {
   dt.hidden = !open;
   if (open && MOTION) M.animate(dt.firstChild.firstChild, { opacity: [0, 1], y: [-6, 0] }, { duration: .3 });
 });
+$('#tk').addEventListener('click', e => {
+  const b = e.target.closest('.xp');
+  if (!b) return;
+  const k = b.dataset.k, open = !S.tkOpen.has(k), box = b.closest('li').querySelector('.tkx');
+  if (open) S.tkOpen.add(k); else S.tkOpen.delete(k);
+  b.setAttribute('aria-expanded', open);
+  box.hidden = !open;
+  if (open && MOTION) M.animate(box, { opacity: [0, 1], y: [-6, 0] }, { duration: .3 });
+});
+$('#selNm').onchange = e => { S.nm = e.target.value; if (D) nm(); };
 $('#selWk').onchange = e => { S.wk = e.target.value; if (D) wk(); };
 $('#selTk').onchange = e => { S.tk = e.target.value; if (D) tk(); };
 $('#selOc').onchange = e => { S.oc = e.target.value; if (D) oc(); };
