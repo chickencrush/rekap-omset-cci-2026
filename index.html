@@ -149,7 +149,8 @@ html.lenis,html.lenis body{height:auto}
 .wc{display:flex;flex-direction:column;gap:6px;padding:16px 18px;border-radius:20px;background:var(--tr)}
 .wc.now{box-shadow:inset 0 0 0 2px var(--ac)}
 .wc.off{opacity:.55}
-.wtot{font-size:21px;font-weight:800;letter-spacing:-.01em}
+.wtot{font-size:clamp(16px,1.5vw,21px);font-weight:800;letter-spacing:-.01em;white-space:nowrap}
+.area{width:100%;height:64px;display:block;margin-top:6px;overflow:visible}
 .wrow{display:flex;justify-content:space-between;gap:8px;font-size:13.5px}
 .tag.warn{background:rgba(217,119,6,.16);color:var(--wa)}
 @media(max-width:520px){.wks{grid-template-columns:1fr}}
@@ -446,15 +447,25 @@ const gtag = g => g === null ? '<span class="mut">–</span>' : arrow(g);
 
 function wk() {
   const G = grp(D.rows, S.wk);
+  const dayT = Array.from({ length: D.dim }, (_, i) => sum(G.filter(x => x.day === i + 1).map(x => x.t)));
+  const gmax = Math.max(...dayT, 1);
   const W = Array.from({ length: Math.ceil(D.dim / 7) }, (_, i) => {
-    const a = i * 7 + 1, b = Math.min(a + 6, D.dim);
-    const rs = G.filter(x => x.day >= a && x.day <= b), t = sum(rs.map(x => x.t)), ds = new Set(rs.map(x => x.day)).size;
-    return { i, a, b, t, ds, avg: ds ? t / ds : 0, now: D.N >= a && D.N <= b, part: b > D.C };
+    const a = i * 7 + 1, b = Math.min(a + 6, D.dim), t = sum(dayT.slice(a - 1, b));
+    const ds = new Set(G.filter(x => x.day >= a && x.day <= b).map(x => x.day)).size;
+    return { i, a, b, t, ds, avg: ds ? t / ds : 0, now: D.N >= a && D.N <= b, part: b > D.C, days: dayT.slice(a - 1, Math.min(b, D.N)).map((v, k) => ({ d: a + k, v })) };
   });
-  const mx = Math.max(...W.map(x => x.t), 1);
+  const area = (x, col) => {
+    const n = x.days.length;
+    if (n < 2 || !x.t) return '';
+    const w = 100, h = 44, px = i => i / (n - 1) * w, py = v => h - 3 - v / gmax * (h - 8);
+    const pts = x.days.map((p, i) => `${px(i)},${py(p.v)}`).join(' ');
+    const hit = x.days.map((p, i) => `<rect class="ah" data-w="${x.i}" data-k="${i}" x="${px(i) - w / n / 2}" y="0" width="${w / n}" height="${h}" fill="transparent"/>`).join('');
+    return `<svg class="area" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Omset harian Week ${x.i + 1}"><defs><linearGradient id="ag${x.i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${col};stop-opacity:.45"/><stop offset="1" style="stop-color:${col};stop-opacity:0"/></linearGradient></defs><polygon points="0,${h} ${pts} ${w},${h}" style="fill:url(#ag${x.i})"/><polyline points="${pts}" fill="none" style="stroke:${col}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>${hit}</svg>`;
+  };
   const card = x => {
     const pv = x.i ? W[x.i - 1] : null, ok = !!pv && pv.t > 0 && x.t > 0;
     const diff = ok ? x.t - pv.t : null, g = ok ? gro(x.t, pv.t) : null;
+    const col = g === null ? 'var(--ac)' : g >= 0 ? 'var(--ok)' : 'var(--bad)';
     const tag = x.ds && x.part ? `<span class="tag warn">${x.now ? 'Berjalan · data belum lengkap' : 'Data belum lengkap'}</span>` : '';
     return `<div class="wc${x.now ? ' now' : ''}${x.ds ? '' : ' off'}"><div class="dth"><b>Week ${x.i + 1}</b><span class="mut">tgl ${x.a}–${x.b}${x.b - x.a < 6 ? ` (${x.b - x.a + 1} hari)` : ''}</span></div>${tag ? `<div>${tag}</div>` : ''}
     <div class="wtot">${x.ds ? rp(x.t) : 'Belum ada data'}</div>
@@ -462,19 +473,13 @@ function wk() {
     <div class="sub">${x.i ? `Dibanding Week ${x.i}` : 'Minggu pertama, belum ada pembanding'}</div>
     <div class="wrow"><span class="mut">Selisih</span><span class="wdf">${diff === null ? '<span class="mut">–</span>' : `<span class="${diff >= 0 ? 'up' : 'dn'}">${diff >= 0 ? '+' : '-'}${rp(Math.abs(diff))}</span>`}</span></div>
     <div class="wrow"><span class="mut">Growth</span><span class="wgr">${gtag(g)}</span></div>
-    <div class="bar" title="Week ${x.i + 1}: ${rp(x.t)}"><i style="width:${x.t / mx * 100}%"></i></div></div>`;
+    ${area(x, col)}</div>`;
   };
-  const H = 210, Wd = 640, pb = 28, ph = 26, bw = Wd / W.length, mxv = Math.max(...W.map(x => x.t), 1);
-  const bars = W.map(x => {
-    const h = x.t / mxv * (H - pb - ph), X = x.i * bw + bw * .18, w = bw * .64;
-    return `<g opacity="${x.part ? .55 : 1}"><rect class="wb" data-w="${x.i}" x="${X}" y="${H - pb - h}" width="${w}" height="${h}" rx="6" fill="url(#wg)" style="cursor:pointer"/><text x="${X + w / 2}" y="${H - pb - h - 7}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--tx)">${x.ds ? 'Rp ' + jt(x.t) : ''}</text><text x="${X + w / 2}" y="${H - 8}" text-anchor="middle" font-size="12" fill="var(--mu)">Week ${x.i + 1}</text></g>`;
-  }).join('');
-  const chart = `<svg class="chartw" viewBox="0 0 ${Wd} ${H}" role="img" aria-label="Total omset per minggu"><defs><linearGradient id="wg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--ac2)"/><stop offset="1" stop-color="var(--ac)"/></linearGradient></defs><line class="ax" x1="0" x2="${Wd}" y1="${H - pb}" y2="${H - pb}"/>${bars}</svg>`;
-  $('#wk').innerHTML = chart + `<div class="wks" style="margin-top:14px">${W.map(card).join('')}</div><div class="sub" style="margin-top:10px">Growth dan selisih dibanding minggu sebelumnya. Rata-rata per hari membantu membandingkan minggu yang belum penuh.</div>`;
-  $('#wk').querySelectorAll('.wb').forEach(b => {
-    const x = W[+b.dataset.w];
-    b.onpointermove = e => tip(e, `<b>Week ${x.i + 1}</b> · tgl ${x.a}–${x.b}<br>${rp(x.t)}`);
-    b.onpointerleave = () => tip(null);
+  $('#wk').innerHTML = `<div class="wks">${W.map(card).join('')}</div><div class="sub" style="margin-top:10px">Growth dan selisih dibanding minggu sebelumnya. Grafik area di tiap kartu menunjukkan omset harian pada minggu itu.</div>`;
+  $('#wk').querySelectorAll('.ah').forEach(r => {
+    const p = W[+r.dataset.w].days[+r.dataset.k];
+    r.onpointermove = e => tip(e, `<b>Tanggal ${p.d}</b><br>${rp(p.v)}`);
+    r.onpointerleave = () => tip(null);
   });
   pop('#wk');
 }
@@ -542,7 +547,7 @@ function compare(j) {
   if (pr.length) { const pv = chan(pr); return { mode: 'arsip', ct, pt: sum(pv), cv, pv, full: sum(grp(D.arsip, j).map(x => x.t)) }; }
   let base = 0;
   if (j === 'ALL') base = D.prevTotal;
-  else if (j === 'PUSAT') base = sum(grp(D.os, 'PUSAT').map(o => o.prev));
+  else base = sum(grp(D.os, j).map(o => o.prev));
   return base > 0 ? { mode: 'est', ct, pt: base / D.pdim * D.C, cv, base, full: base } : { mode: 'none', ct, cv };
 }
 
@@ -582,12 +587,16 @@ function nm() {
   pop('#nm');
 }
 
+function ocPrev(o) {
+  const pr = D.arsip.filter(x => x.o === o.n && x.day <= o.last);
+  if (pr.length) return { prev: sum(pr.map(x => x.t)), basis: 'Arsip' };
+  if (o.prev > 0) return { prev: o.prev / D.pdim * o.last, basis: 'Estimasi' };
+  return { prev: null, basis: '' };
+}
+
 function oc() {
   const rows = grp(D.os, S.oc).filter(o => o.dd > 0).map(o => {
-    const pr = D.arsip.filter(x => x.o === o.n && x.day <= o.last);
-    let prev = null, basis = '';
-    if (pr.length) { prev = sum(pr.map(x => x.t)); basis = 'Arsip'; }
-    else if (o.prev > 0) { prev = o.prev / D.pdim * o.last; basis = 'Estimasi'; }
+    const { prev, basis } = ocPrev(o);
     return { o, prev, basis, diff: prev === null ? null : o.t - prev, pct: prev ? share(o.t - prev, prev) : null };
   });
   rows.sort(S.os === 'pct' ? (a, b) => (b.pct ?? -1e9) - (a.pct ?? -1e9) : (a, b) => b.o.t - a.o.t);
@@ -642,6 +651,17 @@ function analisa() {
   }
   const c = compare('ALL');
   if (c.mode !== 'none') L.push({ k: c.ct >= c.pt ? 'ok' : 'bad', t: `Dibanding bulan lalu pada tanggal 1–${d.C}: ${sign(share(c.ct - c.pt, c.pt))} (${rp(c.ct)} vs ${rp(c.pt)}${c.mode === 'est' ? ', estimasi' : ''}).` });
+  const mp = MON[(d.M + 10) % 12], Pu = d.os.filter(o => o.j === 'PUSAT'), cp = compare('PUSAT'), gl = [];
+  if (cp.mode !== 'none' && cp.pt) { const g = share(cp.ct - cp.pt, cp.pt); L.push({ k: g >= 0 ? 'ok' : 'bad', t: `<b>Growth Pusat</b> vs ${mp} (tgl 1–${d.C}): ${sign(g)} (${rp(cp.ct)} vs ${rp(cp.pt)}${cp.mode === 'est' ? ', estimasi' : ''}).` }); }
+  Pu.forEach(o => {
+    if (!o.dd) { L.push({ k: 'info', t: `<b>${esc(o.n)}</b>: belum ada data omset.` }); return; }
+    const { prev } = ocPrev(o), g = prev ? share(o.t - prev, prev) : null;
+    const wt = Array.from({ length: Math.ceil(d.dim / 7) }, (_, i) => sum(d.rows.filter(x => x.o === o.n && x.day > i * 7 && x.day <= i * 7 + 7).map(x => x.t)));
+    const wg = wt.map((v, i) => i && v > 0 && wt[i - 1] > 0 ? `W${i + 1} ${sign(share(v - wt[i - 1], wt[i - 1]))}${Math.min((i + 1) * 7, d.dim) > d.C ? '*' : ''}` : null).filter(Boolean);
+    if (g !== null) gl.push({ n: o.n, g });
+    L.push({ k: g === null ? 'info' : g >= 0 ? 'ok' : 'bad', t: `<b>${esc(o.n)}</b>: ${rp(o.t)} sampai tgl ${o.last}; ${g === null ? 'belum ada pembanding bulan lalu' : `growth ${sign(g)} vs ${mp} (${rp(prev)} periode sama)`}.${wg.length ? ` Growth mingguan: ${wg.join(', ')}${wg.some(x => x.endsWith('*')) ? ' (* minggu belum lengkap)' : ''}.` : ''}` });
+  });
+  if (gl.length > 1) { gl.sort((a, b) => b.g - a.g); L.push({ k: 'info', t: `Growth tertinggi di Pusat: <b>${esc(gl[0].n)}</b> (${sign(gl[0].g)}); terendah: <b>${esc(gl[gl.length - 1].n)}</b> (${sign(gl[gl.length - 1].g)}).` }); }
   const left = d.dim - d.N;
   [['Pusat', P], ['Mitra', Mi]].forEach(([n, g]) => {
     const tg = g.filter(o => o.tg > 0), T = sum(tg.map(o => o.tg)), R = sum(tg.map(o => o.t));
