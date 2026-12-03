@@ -153,6 +153,8 @@ html.lenis,html.lenis body{height:auto}
 .wrow{display:flex;justify-content:space-between;gap:8px;font-size:13.5px}
 .tag.warn{background:rgba(217,119,6,.16);color:var(--wa)}
 @media(max-width:520px){.wks{grid-template-columns:1fr}}
+.vs{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin-top:8px;font-size:13.5px;font-weight:700}
+.vs .mut{font-weight:400;font-size:12.5px}
 </style>
 </head>
 <body>
@@ -371,18 +373,26 @@ function periode(rs) {
   const d = rs.map(x => x.day), a = Math.min(...d), b = Math.max(...d);
   return `Periode ${a === b ? a : a + '–' + b} ${MON[D.M - 1]} ${D.Y}`;
 }
+function vsLast(j) {
+  const c = compare(j);
+  if (c.mode === 'none' || !c.pt) return '<div class="vs"><span class="mut">Bulan lalu: belum ada pembanding</span></div>';
+  return `<div class="vs">${arrow(share(c.ct - c.pt, c.pt))}<span class="mut">vs bulan lalu · tgl 1–${D.C}${c.mode === 'est' ? ' (estimasi)' : ''}</span></div>`;
+}
 function kpi() {
   const P = grp(D.rows, 'PUSAT'), Mi = grp(D.rows, 'MITRA');
   const p = sum(grp(D.os, 'PUSAT').map(o => o.t)), m = sum(grp(D.os, 'MITRA').map(o => o.t));
-  const avg = D.N ? D.total / D.N : 0;
+  const avg = D.N ? D.total / D.N : 0, proj = avg * D.dim;
   const nP = grp(D.os, 'PUSAT').length, nM = grp(D.os, 'MITRA').length;
+  const vsProj = D.prevTotal > 0
+    ? `<div class="vs">${arrow(share(proj - D.prevTotal, D.prevTotal))}<span class="mut">vs total bulan lalu</span></div>`
+    : '<div class="vs"><span class="mut">Bulan lalu: belum ada pembanding</span></div>';
   const c = [
-    ['Total omset', periode(D.rows), rp(D.total), `Rata-rata ${rp(avg)} per hari`, spark(series('ALL'), 'var(--ac)')],
-    ['Omset pusat', periode(P), rp(p), `${pf(share(p, D.total))} dari total · ${nP} outlet`, spark(series('PUSAT'), 'var(--ac)')],
-    ['Omset mitra', periode(Mi), rp(m), `${pf(share(m, D.total))} dari total · ${nM} outlet`, spark(series('MITRA'), 'var(--ac2)')],
-    ['Proyeksi akhir bulan', `Hari ke-${D.N} dari ${D.dim}`, rp(avg * D.dim), `Rata-rata per hari × ${D.dim} hari`, `<div class="bar" title="Hari berjalan"><i style="width:${share(D.N, D.dim)}%"></i></div>`]
+    ['Total omset', periode(D.rows), rp(D.total), `Rata-rata ${rp(avg)} per hari`, spark(series('ALL'), 'var(--ac)'), vsLast('ALL')],
+    ['Omset pusat', periode(P), rp(p), `${pf(share(p, D.total))} dari total · ${nP} outlet`, spark(series('PUSAT'), 'var(--ac)'), vsLast('PUSAT')],
+    ['Omset mitra', periode(Mi), rp(m), `${pf(share(m, D.total))} dari total · ${nM} outlet`, spark(series('MITRA'), 'var(--ac2)'), vsLast('MITRA')],
+    ['Proyeksi akhir bulan', `Hari ke-${D.N} dari ${D.dim}`, rp(proj), `Rata-rata per hari × ${D.dim} hari`, `<div class="bar" title="Hari berjalan"><i style="width:${share(D.N, D.dim)}%"></i></div>`, vsProj]
   ];
-  $('#kpi').innerHTML = c.map(x => `<div class="card kpi"><div class="l">${x[0]}</div><div class="per">${CAL}${x[1]}</div><div class="v">${x[2]}</div><div class="n">${x[3]}</div>${x[4]}</div>`).join('');
+  $('#kpi').innerHTML = c.map(x => `<div class="card kpi"><div class="l">${x[0]}</div><div class="per">${CAL}${x[1]}</div><div class="v">${x[2]}</div><div class="n">${x[3]}</div>${x[5]}${x[4]}</div>`).join('');
 }
 
 const WK = [[1, 7], [8, 14]];
