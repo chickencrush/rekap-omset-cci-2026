@@ -247,6 +247,30 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbxQ1MAD0eQ3PHosbEjW_k1F
 const TOKEN = '';
 const REFRESH_MS = 600000;
 
+// Data awal laporan November 2026. Dipakai hanya bila tab EVENT / NEW MENU di spreadsheet masih kosong atau belum ada.
+const SEED_EVENTS = [
+  [1, '2026-11-02', 'Jumat Berkah', 'Godean', 'Panti Asuhan Sahabat Yatim', '87 paket box L', 1479000],
+  [2, '2026-11-13', 'UII', 'Sleman City Hall', 'Gor UII', '75 paket box M', 1125000],
+  [3, '2026-11-14', 'SMKN 2 Kasihan', 'Taman Siswa', 'SMM Yogyakarta', '195 paket telur kulit', 2340000],
+  [4, '2026-11-17', 'UII', 'CC Signature', 'Gedung rektorat UII', '15 Clasic single L', 390000],
+  [5, '2026-11-20', 'Jumat Berkah', 'Godean', '', '50 paket box L', 850000],
+  [6, '2026-11-21', 'Cooking Class', 'Godean', '', '16 peserta dengan HTM Rp30.000', 480000],
+  [6, '2026-11-21', 'Cooking Class', 'Godean', '', 'Penukaran voucer 15', 497000],
+  [7, '2026-11-21', 'UII', 'CC Signature', 'Fakultas Hukum', '50 Clasic L', 1150000],
+  [8, '2026-11-28', 'Event Hijrahfest', 'Sleman City Hall', 'SCH', '', 3735000],
+  [8, '2026-11-28', 'Event Hijrahfest', 'Sleman City Hall', 'SCH', 'Penukaran voucer 6', 118800],
+  [9, '2026-11-29', 'Mlbb', 'CC Signature', 'Jakal km 14,5', '', 3096000],
+  [10, '2026-11-29', 'UGM', 'Sleman City Hall', 'Jl. Kaliurang km 12,5, Klidon, Sukoharjo, Ngaglik, Sleman, DIY', '90 paket box M', 1350000]
+];
+// Kontribusi (%) event per outlet pusat sesuai laporan; dipakai hanya bersama data awal event.
+const SEED_KONTRIB = { 'CC Signature': 1.71, 'Godean': 2.86, 'Taman Siswa': 2.58, 'Sleman City Hall': 4.40 };
+const SEED_NEWMENU = [
+  ['2026-11', 'Nasi Goreng Cabai Ijo', 'CC Signature', 4000257],
+  ['2026-11', 'Nasi Goreng Cabai Ijo', 'Godean', 1120000],
+  ['2026-11', 'Nasi Goreng Cabai Ijo', 'Sleman City Hall', 3415000],
+  ['2026-11', 'Nasi Goreng Cabai Ijo', 'Taman Siswa', 325000]
+];
+
 const K = ['Dine In', 'Take Away', 'ESB Order', 'GoFood', 'GrabFood', 'ShopeeFood'];
 const KC = ['#3b82f6', '#06b6d4', '#8b5cf6', '#ef4444', '#22c55e', '#f97316'];
 const OFFLINE = [0, 1];
@@ -525,23 +549,28 @@ function compare(j) {
 const ALIAS = { ccs: 'cc signature', sch: 'sleman city hall', tamsis: 'taman siswa' };
 const pusatOf = n => { const k = String(n).trim().toLowerCase(), t = ALIAS[k] || k; return D.os.find(o => o.j === 'PUSAT' && o.n.toLowerCase() === t); };
 const tgl = iso => `${+iso.slice(8)} ${MON[+iso.slice(5, 7) - 1].slice(0, 3)} ${iso.slice(0, 4)}`;
-function kcards(items, pt) {
-  const te = sum(items.map(x => x.t)), mx = Math.max(...items.map(x => share(x.t, x.o.t)), 1e-9);
-  const card = x => `<div class="wc"><div class="dth"><b>${esc(x.o.n)}</b><span class="tag">Pusat</span></div><div class="wtot">${rp(x.t)}</div><div class="wrow"><span class="mut">Kontribusi</span><b>${x.o.t ? pf(share(x.t, x.o.t), 2) : '–'}</b></div><div class="sub">dari omset outlet ${rp(x.o.t)}</div><div class="bar"><i style="width:${share(x.t, x.o.t) / mx * 100}%"></i></div></div>`;
-  return `<div class="wks">${items.map(card).join('')}<div class="wc now"><div class="dth"><b>Total Pusat</b></div><div class="wtot">${rp(te)}</div><div class="wrow"><span class="mut">Kontribusi</span><b>${pt ? pf(share(te, pt), 2) : '–'}</b></div><div class="sub">dari omset Pusat ${rp(pt)}</div></div></div>`;
+function kcards(items, pt, st) {
+  const te = sum(items.map(x => x.t));
+  const cv = x => st && st[x.o.n] != null ? st[x.o.n] : (x.o.t ? share(x.t, x.o.t) : null);
+  const mx = Math.max(...items.map(x => cv(x) || 0), 1e-9);
+  const card = x => {
+    const c = cv(x), fromRep = st && st[x.o.n] != null;
+    return `<div class="wc"><div class="dth"><b>${esc(x.o.n)}</b><span class="tag">Pusat</span></div><div class="wtot">${rp(x.t)}</div><div class="wrow"><span class="mut">Kontribusi</span><b>${c === null ? '–' : pf(c, 2)}</b></div><div class="sub">${fromRep ? 'angka dari laporan' : x.o.t ? `dari omset outlet ${rp(x.o.t)}` : 'omset outlet belum ada di data'}</div><div class="bar"><i style="width:${(c || 0) / mx * 100}%"></i></div></div>`;
+  };
+  return `<div class="wks">${items.map(card).join('')}<div class="wc now"><div class="dth"><b>Total Pusat</b></div><div class="wtot">${rp(te)}</div><div class="wrow"><span class="mut">Kontribusi</span><b>${pt && items.every(x => x.o.t > 0) ? pf(share(te, pt), 2) : '–'}</b></div><div class="sub">dari omset Pusat ${rp(pt)}</div></div></div>`;
 }
 function ev() {
-  const ym = D.bulan.slice(0, 7), E = (D.events || []).filter(e => e[1].slice(0, 7) === ym);
+  const ym = D.bulan.slice(0, 7), E = (D.events && D.events.length ? D.events : SEED_EVENTS).filter(e => e[1].slice(0, 7) === ym);
   if (!E.length) { $('#ev').innerHTML = '<div class="empty">Belum ada data event bulan ini. Isi tab EVENT pada spreadsheet.</div>'; return; }
   const P = D.os.filter(o => o.j === 'PUSAT'), pt = sum(P.map(o => o.t));
   const items = P.map(o => ({ o, t: sum(E.filter(e => pusatOf(e[3]) === o).map(e => e[6])) })).sort((a, b) => b.t - a.t);
   const last = Math.max(...E.map(e => +e[1].slice(8)));
-  $('#ev').innerHTML = kcards(items, pt) + `<div class="sub" style="margin-top:10px">${last > D.N ? `Data omset outlet baru sampai tanggal ${D.N}, sedangkan event tercatat sampai tanggal ${last}. ` : ''}Kontribusi = omset event ÷ omset outlet bulan ${MON[D.M - 1]}.</div>
+  $('#ev').innerHTML = kcards(items, pt, D.events && D.events.length ? null : SEED_KONTRIB) + `<div class="sub" style="margin-top:10px">${last > D.N ? `Data omset outlet baru sampai tanggal ${D.N}, sedangkan event tercatat sampai tanggal ${last}. ` : ''}Kontribusi = omset event ÷ omset outlet bulan ${MON[D.M - 1]}.</div>
   <div class="rk-h">Rincian event</div><div class="scroll"><table><thead><tr><th>No</th><th class="t">Event</th><th class="t">Tanggal</th><th class="t">Outlet</th><th class="t">Lokasi</th><th class="t">Keterangan</th><th>Omset</th></tr></thead><tbody>${E.map(e => `<tr><td>${esc(e[0])}</td><td class="t">${esc(e[2])}</td><td class="t">${tgl(e[1])}</td><td class="t">${esc((pusatOf(e[3]) || { n: e[3] }).n)}</td><td class="t">${esc(e[4])}</td><td class="t">${esc(e[5])}</td><td>${rp(e[6])}</td></tr>`).join('')}<tr><td></td><td class="t"><b>Total</b></td><td></td><td></td><td></td><td></td><td><b>${rp(sum(E.map(e => e[6])))}</b></td></tr></tbody></table></div>`;
   pop('#ev');
 }
 function nm() {
-  const ym = D.bulan.slice(0, 7), R = (D.newMenu || []).filter(r => r[0] === ym), ms = [...new Set(R.map(r => r[1]))], sel = $('#selNm');
+  const ym = D.bulan.slice(0, 7), R = (D.newMenu && D.newMenu.length ? D.newMenu : SEED_NEWMENU).filter(r => r[0] === ym), ms = [...new Set(R.map(r => r[1]))], sel = $('#selNm');
   sel.hidden = ms.length < 2;
   if (!ms.length) { $('#nmT').textContent = 'Kontribusi New Menu terhadap Omset Pusat'; $('#nm').innerHTML = '<div class="empty">Belum ada data new menu bulan ini. Isi tab NEW MENU pada spreadsheet.</div>'; return; }
   if (!ms.includes(S.nm)) S.nm = ms[0];
